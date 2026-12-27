@@ -1,0 +1,21 @@
+name: Something does not work
+description: Tell us about a problem
+labels: [bug]
+body:
+  - type: markdown
+    attributes: { value: "This page is public. Do not post IDs, passwords or screenshots with private things in them." }
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: What did you do, and what did you see? }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Shown in About, for example 0.7.0" }
+    validations: { required: true }
+  - type: dropdown
+    id: between
+    attributes: { label: Which computers?, multiple: true, options: [Mac app, Windows app, Chrome] }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: Problem log, description: "Help > Show Problem Log. It holds no passwords, IDs or typed text, but read it before you paste it.", render: text }

@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Jakaria
+# SPDX-License-Identifier: AGPL-3.0-only
+# Runs on GitHub for every pull request and every change to main, or by hand for any branch.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: linkmyscreen
+    shell: bash
+jobs:
+  test:
+    runs-on: macos-latest # the Mac helper is built with Swift
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: linkmyscreen/package-lock.json }
+      - run: npm ci
+      - run: npm run check
+      - run: npx tsc --noEmit -p relay
+      - run: npm test
+      - run: npm audit --omit=dev
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: { LMS_ONE_OS: '1' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: linkmyscreen/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - name: Received files carry the Windows internet mark
+        run: node --test --test-name-pattern="marked as coming" test/files.test.mjs
+      - name: Real mouse on a real Windows desktop
+        run: node test/windows-real.mjs
+      - name: Home screen, menu and About
+        if: always()
+        run: CLIPBOARD=1 SCREEN=1 SHOTS=shots node test/menu.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: windows-pictures, path: linkmyscreen/shots, retention-days: 7 }
+      - name: Every direct way blocked, so the picture goes through our own server
+        if: always()
+        run: MEASURE=1 node test/tunnel.mjs
+      - name: Install a test build, then update it with one click
+        if: always()
+        run: |
+          export LMS_UPDATE_SECRET="$RUNNER_TEMP/key.txt" LMS_UPDATE_PUBLIC="$RUNNER_TEMP/pub.txt" LMS_UPDATE_BASE=http://127.0.0.1:8099/releases
+          node tools/update-key.mjs > /dev/null; export LMS_UPDATE_KEY="$(cat "$RUNNER_TEMP/pub.txt")"
+          node build.mjs
+          npx electron-builder --win --publish never -c.extraMetadata.version=90.0.0 > /dev/null
+          npx electron-builder --win --publish never -c.extraMetadata.version=90.0.1 > /dev/null
+          LMS_VERSION=90.0.1 node tools/make-update.mjs release "$RUNNER_TEMP/publish"
+          powershell -Command "Start-Process -Wait release/LinkMyScreen-90.0.0-Setup.exe /S"
+          EXE="$(powershell -Command "(Get-ChildItem \$env:LOCALAPPDATA/Programs -Recurse -Filter LinkMyScreen.exe | Select-Object -First 1).FullName" | tr -d '\r')"
+          echo "installed at $EXE"; node test/update-real.mjs "$EXE" "$RUNNER_TEMP/publish" 90.0.1
+      - name: A saved computer with real screen capture, and a crash in the middle
+        if: always()
+        run: |
+          cp -r release/win-unpacked viewer
+          CRASH=1 node test/saved-real.mjs "$(cygpath -m "$LOCALAPPDATA")/Programs/LinkMyScreen/LinkMyScreen.exe" ./viewer/LinkMyScreen.exe

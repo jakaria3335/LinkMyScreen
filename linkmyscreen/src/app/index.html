@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Jakaria | SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src blob: mediastream:"><title>LinkMyScreen</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><div class="brand"><svg role="img" aria-label="LinkMyScreen logo" width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="9" fill="#7aa7ff"></rect><g fill="none" stroke-width="2.6"><rect x="5" y="8" width="17" height="13" rx="2.5" stroke="#0d1424"></rect><path d="M14 18.5v5" stroke="#7aa7ff" stroke-width="5.8"></path><rect x="14" y="15" width="17" height="13" rx="2.5" stroke="#0d1424"></rect><path d="M22 12.5v5" stroke="#7aa7ff" stroke-width="5.8"></path><path d="M22 12v6" stroke="#0d1424"></path></g></svg><span>LinkMyScreen</span></div><div class="right"><span id="status" class="label" role="status"></span><button id="end" class="btn light small" hidden>End</button><button id="open-about" class="btn small">About</button></div></header>
+<p id="problem" class="problem" role="alert" hidden></p>
+<section id="update-box" class="notice update" aria-label="Update" hidden><div class="shrink"><b id="update-title" role="status"></b><p id="update-notes" class="small-text"></p></div><button id="update" class="btn primary small">Update</button></section>
+<main id="home" hidden>
+  <div id="need-setup" class="notice" hidden><p>This Mac still needs permission before someone can see or control it.</p><button id="need-setup-open" class="btn small">Open setup</button></div>
+  <div class="cards">
+    <section class="card"><p class="kicker">Let someone in</p><h1>This computer</h1>
+      <div class="value"><div><span class="label">Your ID</span><output id="my-id" class="big"></output></div><button id="copy-id" class="icon" aria-label="Copy ID" title="Copy ID"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V6a2 2 0 0 1 2-2h8"></path></svg></button></div>
+      <div class="value"><div><span class="label">One-time password</span><output id="my-password" class="mid"></output></div><div class="icons"><button id="copy-password" class="icon" aria-label="Copy password" title="Copy password"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V6a2 2 0 0 1 2-2h8"></path></svg></button><button id="renew" class="icon" aria-label="Make a new password" title="Make a new password"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6"></path><path d="M20 4v7h-7"></path></svg></button></div></div>
+      <p class="small-text">Share both with the person you trust. The password changes after every session.</p></section>
+    <section id="connect-card" class="card"><p class="kicker">Control another computer</p><h2 class="h1">Connect to them</h2>
+      <form id="connect" class="connect" novalidate>
+        <div class="field"><label for="their-id">Their ID</label><input id="their-id" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="11"></div>
+        <div class="field"><label for="their-password">Their password</label><input id="their-password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Shown on their computer" maxlength="20"></div>
+        <p id="connect-message" class="message" role="status"></p>
+        <button id="connect-go" class="btn primary">Connect</button></form>
+      <div id="my-saved-box" class="saved" hidden><span class="label">Saved, no password needed</span><ul id="my-saved" class="saved-list"></ul></div>
+      <p id="connect-hint" class="small-text">The first time, they click Accept and can tick "Let this computer in any time". Saved computers connect straight away. Their screen opens in a new window.</p></section>
+  </div>
+  <section id="trusted-box" class="card" hidden><p class="kicker">Saved computers</p><h2 class="h1">Can connect without asking</h2>
+    <ul id="trusted" class="saved-list"></ul>
+    <p class="small-text">They get in without a password or Accept. The bar at the top always shows when someone is connected. Remove one to stop it at once.</p></section>
+  <details class="fold"><summary>No app on the other computer? Use Chrome</summary><div class="fold-in"><div class="value"><div><span id="address-label" class="label">Address</span><output id="address" class="mid wrap"></output></div><button id="copy-address" class="icon" aria-label="Copy address" title="Copy address"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V6a2 2 0 0 1 2-2h8"></path></svg></button></div>
+      <ol class="steps"><li id="step-1">Join the same Wi-Fi as this computer</li><li>Open the address in Chrome</li><li>Type the ID and password</li><li>Accept the request on this computer</li></ol>
+      </div></details>
+  <section class="notice"><div class="shrink"><span class="label">Folder for sharing files</span><p id="folder" class="wrap-any"></p></div><div class="row"><button id="open-folder" class="btn small">Open</button><button id="change-folder" class="btn small">Change</button></div></section>
+  <div class="foot"><p id="other-addresses" class="small-text shrink"></p><span id="version" class="small-text"></span></div>
+</main>
+<main id="setup" class="centre" hidden><section class="narrow"><p class="kicker">One-time setup</p><h1>Let LinkMyScreen share this Mac</h1>
+  <p class="text">macOS asks for two permissions before anyone can see or control this screen.</p>
+  <ol class="perms"><li><span class="n">1</span><div><h2>Screen recording</h2><p class="small-text">Lets the other person see your screen</p></div><span id="screen-ok" class="ok" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"></path></svg> Allowed</span><button id="screen-open" class="btn">Open settings</button></li>
+  <li><span class="n">2</span><div><h2>Accessibility</h2><p class="small-text">Lets the other person use your mouse and keyboard</p></div><span id="control-ok" class="ok" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"></path></svg> Allowed</span><button id="control-open" class="btn">Open settings</button></li></ol>
+  <div class="row"><button id="setup-done" class="btn primary">Check again</button><button id="setup-restart" class="btn">Restart app</button><button id="setup-skip" class="btn">Skip for now</button></div>
+  <p class="small-text">Turned on Screen Recording and still not seeing Allowed? Restart the app.</p></section></main>
+<main id="incoming" class="centre" hidden><section class="card dialog" role="alertdialog" aria-labelledby="in-name" aria-describedby="in-detail"><p class="kicker">Someone wants in</p><h1 id="in-name"></h1><p id="in-detail" class="text"></p>
+  <div class="toggle"><div><h2>Control mouse and keyboard</h2><p id="control-note" class="small-text"></p></div><button id="allow-control" class="switch" role="switch" aria-checked="true" aria-label="Control mouse and keyboard"><span></span></button></div>
+  <div class="toggle flush"><div class="shrink"><h2>Send and receive files</h2><p id="in-folder" class="small-text wrap-any"></p><button id="in-change-folder" class="link">Change folder</button></div><button id="allow-files" class="switch" role="switch" aria-checked="false" aria-label="Send and receive files"><span></span></button></div>
+  <div id="remember-row" class="toggle flush" hidden><div><h2>Let this computer in any time</h2><p class="small-text">Next time it connects without a password and without asking you, with the choices above. You can remove it on the home screen.</p></div><button id="remember" class="switch" role="switch" aria-checked="false" aria-label="Let this computer in any time"><span></span></button></div>
+  <p id="no-screen" class="problem" hidden>Turn on Screen Recording in setup first. Without it there is nothing to show.</p>
+  <div class="row"><button id="decline" class="btn grow">Decline</button><button id="accept" class="btn primary grow">Accept</button></div>
+  <p class="small-text">You can stop at any time from the bar at the top of your screen.</p></section></main>
+<dialog id="about" class="card about" aria-labelledby="about-name"><div class="about-head"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 36 36"><rect width="36" height="36" rx="9" fill="#7aa7ff"></rect><g fill="none" stroke-width="2.6"><rect x="5" y="8" width="17" height="13" rx="2.5" stroke="#0d1424"></rect><path d="M14 18.5v5" stroke="#7aa7ff" stroke-width="5.8"></path><rect x="14" y="15" width="17" height="13" rx="2.5" stroke="#0d1424"></rect><path d="M22 12.5v5" stroke="#7aa7ff" stroke-width="5.8"></path><path d="M22 12v6" stroke="#0d1424"></path></g></svg><div><h2 id="about-name">LinkMyScreen</h2><p id="about-version" class="small-text"></p></div></div>
+  <p class="text">Free, open source remote control for Mac, Windows and Chrome.</p>
+  <p class="small-text">Created by Jakaria. Copyright © 2026 Jakaria. Free software under the AGPL-3.0 licence, without any warranty.</p>
+  <div class="about-update"><button id="check-update" class="btn small">Check for updates</button><button id="about-update" class="btn small primary" hidden>Update</button><span id="checking" class="small-text shrink" role="status"></span></div>
+  <div class="links"><button id="link-help" class="link">How to use</button><button id="link-source" class="link">Source code</button><button id="open-log" class="link">Problem log</button></div>
+  <button id="about-close" class="btn">Close</button></dialog>
+<script src="app.js"></script></body></html>

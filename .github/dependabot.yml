@@ -1,0 +1,10 @@
+# Weekly pull requests for newer, safer versions of what we use.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /linkmyscreen
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

@@ -1,0 +1,122 @@
+{
+  "name": "linkmyscreen",
+  "productName": "LinkMyScreen",
+  "version": "0.7.0",
+  "description": "See and control a computer from Chrome",
+  "private": true,
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --mac",
+    "test:session": "npm run build && node test/e2e.mjs",
+    "dist:win": "npm run build && electron-builder --win",
+    "relay:dev": "npm run build && wrangler dev --port 8787",
+    "relay:deploy": "npm run build && wrangler deploy",
+    "test:relay": "npm run build && node test/relay.mjs",
+    "test:session-relay": "npm run build && node test/e2e-relay.mjs",
+    "test:menu": "npm run build && node test/menu.mjs",
+    "test:app-connect": "npm run build && node test/e2e-app-connect.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "koffi": "^3.5.1",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.0",
+    "ws": "^8.23.4"
+  },
+  "build": {
+    "appId": "app.linkmyscreen.desktop",
+    "productName": "LinkMyScreen",
+    "files": [
+      "dist/**",
+      "!dist/test/**",
+      "!dist/lms-input",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "LinkMyScreen connects to the other computer on your Wi-Fi.",
+        "NSScreenCaptureUsageDescription": "LinkMyScreen shows your screen to the person you accept."
+      },
+      "extraResources": [
+        {
+          "from": "dist/lms-input",
+          "to": "lms-input"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "LinkMyScreen"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "native/win/koffi",
+          "to": "koffi"
+        }
+      ],
+      "artifactName": "LinkMyScreen-${version}-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LinkMyScreen"
+    },
+    "copyright": "Copyright © 2026 Jakaria",
+    "extraResources": [
+      {
+        "from": "dist/licenses",
+        "to": "licenses"
+      }
+    ]
+  },
+  "author": "Jakaria",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/jakaria3335/LinkMyScreen"
+}

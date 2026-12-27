@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2026 Jakaria
+// SPDX-License-Identifier: AGPL-3.0-only
+// Full run: real app window + real Chrome. Test picture in, printed mouse commands out.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import electron from 'electron';
+const tmp = mkdtempSync(path.join(tmpdir(), 'lms-')), shots = process.env.SHOTS ?? tmp; mkdirSync(shots, { recursive: true });
+const app = spawn(electron, ['.', '--remote-debugging-port=9333'], { env: { ...process.env, LMS_TEST: '1', LMS_PORT: '47899', LMS_DATA: path.join(tmp, 'data') }, stdio: ['ignore', 'pipe', 'pipe'] });
+let out = ''; app.stdout.on('data', (d) => (out += d)); app.stderr.on('data', (d) => process.env.DEBUG && process.stderr.write(d));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + what); await sleep(100); } };
+let chrome, host;
+try {
+  host = await until('app', () => puppeteer.connect({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null }));
+  const ui = await until('window', async () => (await host.pages()).find((p) => p.url().endsWith('app/index.html')));
+  const t = (page, s) => page.$eval(s, (e) => e.textContent.trim()), seen = (page, s) => page.$eval(s, (e) => e.checkVisibility());
+  await until('password shown', async () => (await t(ui, '#my-password')).length === 7);
+  await ui.screenshot({ path: path.join(shots, 'app-home.png') });
+  const id = await t(ui, '#my-id'), password = await t(ui, '#my-password');
+  // The same-Wi-Fi server, which keeps working next to the internet address.
+  const address = 'http://127.0.0.1:47899';
+  chrome = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, defaultViewport: { width: 1200, height: 800 } });
+  const page = await chrome.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(address);
+  const join = async (pw) => { await page.$eval('#id', (e) => (e.value = '')); await page.type('#id', id); await page.$eval('#password', (e) => (e.value = '')); await page.type('#password', pw); await page.click('#go'); };
+  await join('zzz-zzz'); await until('wrong password message', async () => /Wrong password/.test(await t(page, '#message')));
+  await page.screenshot({ path: path.join(shots, 'web-join.png') });
+  assert.equal(await seen(ui, '#incoming'), false);
+  console.log('ok wrong password refused without asking');
+  await join(password); await until('accept window', () => seen(ui, '#incoming'));
+  await ui.screenshot({ path: path.join(shots, 'app-incoming.png') });
+  assert.match(await t(ui, '#in-detail'), /right password/);
+  await ui.click('#accept');
+  await until('picture', () => page.$eval('#video', (v) => v.videoWidth > 0 && v.currentTime > 1));
+  const a = await page.$eval('#video', (v) => v.getVideoPlaybackQuality().totalVideoFrames); await sleep(3000);
+  const b = await page.$eval('#video', (v) => v.getVideoPlaybackQuality().totalVideoFrames);
+  console.log('ok picture', await page.$eval('#video', (v) => v.videoWidth + 'x' + v.videoHeight), Math.round((b - a) / 3), 'frames a second');
+  assert.ok((b - a) / 3 > 15);
+  await page.screenshot({ path: path.join(shots, 'web-session.png') });
+  const bar = await until('session bar', async () => (await host.pages()).find((p) => p.url().includes('bar.html')));
+  await bar.screenshot({ path: path.join(shots, 'app-bar.png') });
+  const box = await (await page.$('#video')).boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.click(cx, cy, { count: 2 }); await page.mouse.click(cx, cy, { button: 'right' });
+  await page.mouse.wheel({ deltaY: 120 });
+  await page.mouse.down(); await page.mouse.move(cx + 50, cy + 20); await sleep(100); await page.mouse.up();
+  await page.keyboard.down('Shift'); await page.keyboard.press('KeyA'); await page.keyboard.up('Shift');
+  await page.keyboard.down('ControlLeft'); await page.keyboard.press('KeyC'); await page.keyboard.up('ControlLeft');
+  await sleep(500);
+  for (const want of [/down 0 \d+ \d+ clicks=2/, /up 0 \d+ \d+ clicks=2/, /down 2 /, /up 2 /, /scroll 0 120/, /drag 0 /, /key 0 down flags=131072/, /key 8 down/]) assert.match(out, want);
+  assert.equal((out.match(/down 0 /g) ?? []).length, 3, 'no click is sent twice');
+  console.log('ok mouse, double click, right click, scroll, drag and keys');
+  await until('light', async () => /netlight (good|ok|bad)/.test(await page.$eval('#light', (e) => e.className)), 8000);
+  console.log('ok connection light:', await t(page, '#light-text'), '-', await page.$eval('#light', (e) => e.title));
+  await bar.click('#mini'); await until('small bar', () => bar.evaluate(() => window.innerWidth < 250), 5000);
+  assert.equal(await bar.$eval('#what', (e) => e.checkVisibility()), false); assert.ok(await bar.$eval('#end', (e) => e.checkVisibility()));
+  await bar.screenshot({ path: path.join(shots, 'bar-mini.png') });
+  await bar.click('#mini'); await until('full bar', () => bar.evaluate(() => window.innerWidth > 350), 5000);
+  await page.screenshot({ path: path.join(shots, 'web-light.png') });
+  console.log('ok bar gets smaller and big again, End stays');
+  await page.click('#quality'); assert.equal(await t(page, '#quality'), 'Quality: Low data');
+  await until('low data quality', () => page.$eval('#video', (v) => v.videoWidth <= 1280), 10000); console.log('ok quality button (Low data)');
+  const newPassword = await until('password', () => t(ui, '#my-password'));
+  await page.keyboard.down('Shift'); await sleep(200);
+  // Their End, clicked with the mouse, in the small bar.
+  await bar.click('#mini'); await until('small bar', () => bar.evaluate(() => window.innerWidth < 250), 5000);
+  await bar.click('#end');
+  await until('ended', async () => /ended/.test(await t(page, '#message')));
+  await until('keys let go', async () => /key 56 up[^]*$/.test(out.slice(out.lastIndexOf('key 56 down'))));
+  await until('new password', async () => (await t(ui, '#my-password')) !== newPassword);
+  console.log('ok End on their small bar stops it, lets go of keys and changes the password');
+  // View only, asking without a password
+  await page.keyboard.up('Shift'); await join(''); await until('accept window', () => seen(ui, '#incoming'));
+  assert.match(await t(ui, '#in-detail'), /did not give a password/);
+  await ui.click('#allow-control'); await ui.click('#accept');
+  await until('view only', async () => /View only/.test(await t(page, '#detail')));
+  const before = out.length; await page.mouse.click(cx, cy); await page.keyboard.press('KeyB'); await sleep(400);
+  assert.equal(out.length, before); console.log('ok view only sends no mouse or keys');
+  await page.click('#end'); await until('host idle', async () => /Ready/.test(await t(ui, '#status')));
+  console.log('ok End from Chrome'); 
+  // Files
+  const shared = path.join(tmp, 'data', 'LinkMyScreen'), got = path.join(tmp, 'got'), hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+  mkdirSync(got); const cdp = await chrome.target().createCDPSession(); await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: got });
+  const big = path.join(tmp, 'big clip.mov'), small = path.join(tmp, 'ছবি.txt'); const block = randomBytes(1e6); writeFileSync(big, Buffer.concat(Array.from({ length: 600 }, (_, i) => Buffer.concat([Buffer.from(String(i)), block])))); writeFileSync(small, 'hello');
+  await join(''); await until('accept window', () => seen(ui, '#incoming'));
+  assert.equal(await ui.$eval('#allow-files', (e) => e.getAttribute('aria-checked')), 'false', 'files are off until allowed');
+  assert.equal(await t(ui, '#status'), 'Incoming request');
+  await ui.click('#allow-files'); await ui.screenshot({ path: path.join(shots, 'app-incoming.png') }); await ui.click('#accept');
+  await until('files button', () => seen(page, '#files')); await page.click('#files');
+  await (await page.$('#pick')).uploadFile(big, small);
+  let start = Date.now(); await page.click('#send');
+  await until('progress', async () => /^[1-9].* of 600 MB/.test(await t(page, '#amount'))); await page.screenshot({ path: path.join(shots, 'web-files.png') });
+  const bar2 = await until('bar', async () => (await host.pages()).find((p) => p.url().includes('bar.html'))); assert.match(await t(bar2, '#what'), /Receiving big clip/);
+  await until('both sent', () => page.$$eval('#mine .size', (l) => l.every((x) => x.textContent === 'Sent')), 90000);
+  console.log('ok sent 600 MB and a small file in', ((Date.now() - start) / 1000).toFixed(1), 's');
+  assert.equal(hash(path.join(shared, 'big clip.mov')), hash(big)); assert.equal(readFileSync(path.join(shared, 'ছবি.txt'), 'utf8'), 'hello');
+  await page.waitForFunction(() => [...document.querySelectorAll('#theirs .name')].some((n) => n.textContent === 'big clip.mov'));
+  const pickRow = (n) => page.evaluate((n) => [...document.querySelectorAll('#theirs button')].find((b) => b.querySelector('.name').textContent === n).click(), n);
+  await pickRow('big clip.mov'); start = Date.now(); await page.click('#save');
+  await until('saved', async () => /^Saved big clip/.test(await t(page, '#file-message')), 90000); const saved = path.join(got, 'big clip.mov');
+  await until('on disk', async () => existsSync(saved) && statSync(saved).size === statSync(big).size, 30000); assert.equal(hash(saved), hash(big));
+  console.log('ok saved 600 MB back in', ((Date.now() - start) / 1000).toFixed(1), 's, identical');
+  await (await page.$('#pick')).uploadFile(big); await page.click('#send'); await until('moving', async () => /^[1-9].* of 600 MB/.test(await t(page, '#amount'))); await page.click('#cancel');
+  await until('half file removed', async () => readdirSync(shared).length === 2); assert.match(await t(page, '#file-message'), /Cancelled/);
+  await page.click('#send'); await until('moving again', async () => /^[1-9].* of 600 MB/.test(await t(page, '#amount'))); await page.click('#end');
+  await until('half file removed after End', async () => readdirSync(shared).length === 2); console.log('ok Cancel and End leave no half files');
+  await join(''); await until('accept window', () => seen(ui, '#incoming')); await ui.click('#accept'); await until('session', async () => /control/.test(await t(page, '#detail')));
+  assert.equal(await seen(page, '#files'), false); console.log('ok files are off again next time'); await page.click('#end');
+  await until('home', () => seen(ui, '#home')); await ui.screenshot({ path: path.join(shots, 'app-home.png') });
+  const bad = errors.filter((e) => !/favicon/.test(e)); assert.deepEqual(bad, []); console.log('ok no page errors');
+} catch (e) { console.error('FAILED', e.message, '\n', out.slice(-600)); process.exitCode = 1; }
+finally { await chrome?.close().catch(() => {}); host?.disconnect(); app.kill(); }
