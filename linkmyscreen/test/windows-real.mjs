@@ -19,6 +19,7 @@ const FromPoint = u.func('__stdcall', 'WindowFromPoint', 'intptr', ['int64']), R
 const over = (x, y) => Number(Root(FromPoint((BigInt(y) << 32n) | BigInt(x)), 2));
 const Metric = u.func('__stdcall', 'GetSystemMetrics', 'int32', ['int32']), KeyState = u.func('__stdcall', 'GetAsyncKeyState', 'int16', ['int32']);
 const Dwm = dwm.func('__stdcall', 'DwmGetWindowAttribute', 'int32', ['intptr', 'uint32', 'void *', 'uint32']);
+const SwapButtons = u.func('__stdcall', 'SwapMouseButton', 'int32', ['int32']);
 const ints = (n, fn) => { const b = Buffer.alloc(n * 4); fn(b); return Array.from({ length: n }, (_, i) => b.readInt32LE(i * 4)); };
 const rect = (h) => ints(4, (b) => RectOf(h, b)), cursor = () => ints(2, (b) => CursorPos(b)), W = Metric(0), H = Metric(1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,6 +55,17 @@ try {
   await until('minimized', () => IsIconic(hwnd), 4000).catch(() => {});
   await alive('clicking minimize'); assert.ok(IsIconic(hwnd), 'the window did not minimize');
   console.log('ok minimize works and the mouse keeps moving');
+  // Left must stay left, also when Windows is set to a left-handed mouse.
+  await ui.evaluate(() => { window.got = []; addEventListener('mousedown', (e) => window.got.push(e.button), true); });
+  for (const swapped of [0, 1]) {
+    SwapButtons(swapped); await place(); const q = rect(hwnd), spot = at(q[0] + 330, q[1] + 105);
+    assert.equal(Metric(23) !== 0, !!swapped, 'Windows took the mouse setting');
+    await ui.evaluate(() => { window.got.length = 0; }); await page.mouse.move(...spot); await sleep(300);
+    for (const button of ['left', 'right']) { await page.mouse.down({ button }); await sleep(120); await page.mouse.up({ button }); await sleep(400); }
+    const got = await ui.evaluate(() => window.got.join());
+    console.log(`left-handed mouse ${swapped ? 'on' : 'off'}: left then right click arrived as buttons ${got}`); assert.equal(got, '0,2', 'clicks arrive as the wrong button');
+  }
+  SwapButtons(0); console.log('ok left and right clicks stay the same with a left-handed mouse');
   await place(); const before = rect(hwnd);
   const grab = [before[0] + 200, before[1] + 15];
   await page.mouse.move(...at(...grab)); await until('pointer on the title bar', () => near(...grab), 4000);
@@ -79,4 +91,4 @@ try {
   console.log('ok End on the bar, clicked from far away');
   console.log('ALL OK');
 } catch (e) { console.error('FAILED', e.message); process.exitCode = 1; }
-finally { host?.disconnect(); await chrome?.close().catch(() => {}); app.kill(); setTimeout(() => process.exit(), 1000); }
+finally { SwapButtons(0); host?.disconnect(); await chrome?.close().catch(() => {}); app.kill(); setTimeout(() => process.exit(), 1000); }
