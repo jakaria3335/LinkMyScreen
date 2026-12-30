@@ -6,7 +6,7 @@ import { WinInput, WIN_KEYS, mouseInput, keyInput, toCommand } from '../dist/tes
 
 function fake() {
   const sent = [];
-  const native = { send: (b) => sent.push(b), desktop: () => ({ x: 0, y: 0, width: 1921, height: 1081 }) };
+  const native = { send: (b) => sent.push(b), desktop: () => ({ x: 0, y: 0, width: 1921, height: 1081 }), swapped: () => native.left };
   const read = (b) => b.readUInt32LE(0) === 0
     ? { mouse: true, dx: b.readInt32LE(8), dy: b.readInt32LE(12), data: b.readInt32LE(16), flags: b.readUInt32LE(20) }
     : { key: true, scan: b.readUInt16LE(10), flags: b.readUInt32LE(12) };
@@ -63,10 +63,19 @@ test('bad commands do nothing', () => {
 
 test('a click Windows blocks (an administrator window) is reported', () => {
   let blocked = 0;
-  const native = { send: () => 0, desktop: () => ({ x: 0, y: 0, width: 1920, height: 1080 }) };
+  const native = { send: () => 0, desktop: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), swapped: () => false };
   const w = new WinInput(native, (x, y) => ({ x, y }), () => blocked++);
   w.start(); w.send('d 0 10 10'); w.send('u 0 10 10');
   assert.ok(blocked >= 2);
-  let ok = 0; const fine = new WinInput({ send: () => 1, desktop: native.desktop }, (x, y) => ({ x, y }), () => ok++);
+  let ok = 0; const fine = new WinInput({ ...native, send: () => 1 }, (x, y) => ({ x, y }), () => ok++);
   fine.start(); fine.send('d 0 10 10'); fine.send('u 0 10 10'); assert.equal(ok, 0);
+});
+test('left and right clicks survive a left-handed mouse setting, also when it changes while a button is held', () => {
+  const f = fake(), w = new WinInput(f.native, (x, y) => ({ x, y })); w.start();
+  const clicks = (...c) => { f.sent.length = 0; for (const x of c) w.send(x); return f.sent.map((b) => b.readUInt32LE(20)).filter((x) => !(x & 1)); };
+  assert.deepEqual(clicks('d 0 1 1', 'u 0 1 1', 'd 2 1 1', 'u 2 1 1'), [0x2, 0x4, 0x8, 0x10]);
+  f.native.left = true;
+  assert.deepEqual(clicks('d 0 1 1', 'u 0 1 1', 'd 2 1 1', 'u 2 1 1', 'd 1 1 1', 'u 1 1 1'), [0x8, 0x10, 0x2, 0x4, 0x20, 0x40]);
+  clicks('d 0 1 1'); f.native.left = false; assert.deepEqual(clicks('u 0 1 1'), [0x10]);
+  f.native.left = true; clicks('d 0 1 1'); assert.deepEqual(clicks('r'), [0x10]);
 });

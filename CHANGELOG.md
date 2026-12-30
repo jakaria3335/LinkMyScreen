@@ -7,6 +7,9 @@ The public code starts at 0.7.0.
 
 ## [Unreleased]
 
+### Fixed
+- Left and right clicks were swapped on a Windows PC set to a left-handed mouse
+
 ## [0.7.0] - 2026-12-27
 
 ### Added

@@ -49,6 +49,8 @@ export interface WinNative {
   send(input: Buffer): number;
   /** The whole desktop across all screens, in real pixels. */
   desktop(): { x: number; y: number; width: number; height: number };
+  /** Windows is set to a left-handed mouse. It then also swaps the buttons we send. */
+  swapped(): boolean;
 }
 export type ToPixels = (x: number, y: number) => { x: number; y: number };
 
@@ -56,7 +58,8 @@ const BUTTON: Record<number, [number, number]> = { 0: [LEFTDOWN, LEFTUP], 1: [MI
 
 export class WinInput {
   private on = false;
-  private buttons = new Set<number>();
+  /** Held buttons, with the event that lets go of each: the setting may change while one is held. */
+  private buttons = new Map<number, number>();
   private keys = new Set<number>();
   constructor(private native: WinNative | null, private toPixels: ToPixels, private blocked: () => void = () => {}) {}
   private put(b: Buffer) { if (this.native && this.native.send(b) === 0) this.blocked(); }
@@ -77,7 +80,7 @@ export class WinInput {
   }
   private release() {
     if (!this.native) return;
-    for (const b of this.buttons) this.native.send(mouseInput(0, 0, 0, BUTTON[b][1]));
+    for (const up of this.buttons.values()) this.native.send(mouseInput(0, 0, 0, up));
     this.buttons.clear();
     for (const k of [...this.keys]) this.key(k, false);
   }
@@ -92,8 +95,11 @@ export class WinInput {
       const b = n[0];
       if (c === 'u' && !this.buttons.has(b)) return;
       this.moveTo(n[1], n[2]);
-      if (c === 'd') this.buttons.add(b); else this.buttons.delete(b);
-      this.put(mouseInput(0, 0, 0, BUTTON[b][c === 'd' ? 0 : 1]));
+      if (c === 'd') {
+        // Swap left and right first, so that after Windows swaps them again the click is the one that was meant.
+        const [down, up] = BUTTON[b !== 1 && this.native.swapped() ? 2 - b : b];
+        this.buttons.set(b, up); this.put(mouseInput(0, 0, 0, down));
+      } else { const up = this.buttons.get(b)!; this.buttons.delete(b); this.put(mouseInput(0, 0, 0, up)); }
     } else if (c === 'w' && n.length === 2) {
       // Browsers count about 100 pixels for one wheel step, Windows counts 120.
       const v = Math.round(-n[1] * 1.2), h = Math.round(n[0] * 1.2);
@@ -117,6 +123,7 @@ export function loadWindows(): WinNative | null {
     return {
       send: (input) => SendInput(1, input, SIZE) as number,
       desktop: () => ({ x: GetSystemMetrics(76), y: GetSystemMetrics(77), width: GetSystemMetrics(78), height: GetSystemMetrics(79) }),
+      swapped: () => GetSystemMetrics(23) !== 0,
     };
   } catch { return null; }
 }
