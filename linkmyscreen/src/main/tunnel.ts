@@ -54,6 +54,8 @@ export class Tunnel {
   private ip = '';
   private dialing = false;
   private frozen: WebSocket | null = null;
+  /** For tests: act like a server this many milliseconds away. */
+  static far = 0;
   private closed = false;
   constructor(private url: string, private id: string, private token: string, private end: 'host' | 'viewer', private log: (line: string) => void = () => {}) {}
 
@@ -109,7 +111,8 @@ export class Tunnel {
         ws.on('message', (data, binary) => {
           if (!binary || this.closed || this.ws !== ws || this.frozen === ws) return;
           this.heard = Date.now(); this.stats.received++; this.stats.bytesReceived += (data as Buffer).length;
-          for (const p of unpack(data as Buffer)) if (this.rtc) this.udp?.send(p, this.rtc, this.ip);
+          const hand = () => { if (!this.closed) for (const p of unpack(data as Buffer)) if (this.rtc) this.udp?.send(p, this.rtc, this.ip); };
+          if (Tunnel.far) setTimeout(hand, Tunnel.far); else hand();
         });
         ok();
       });

@@ -107,6 +107,7 @@ async function start(s: Start) {
     stream = first;
   } catch (e) { lms.send('log', `no picture: ${e}`); lms.send('end', 'no-picture'); return; }
   const peer = (pc = new RTCPeerConnection({ iceServers: s.ice ?? [] }));
+  if (s.sources[0] === 'test') (window as any).__lmsPc = peer; // measured by test/smooth.mjs
   const ch = (control = peer.createDataChannel('control', { ordered: true }));
   // Mouse moves on their own lane: never resent and never waiting behind a lost message. Only the newest position matters.
   const mouse = peer.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 });

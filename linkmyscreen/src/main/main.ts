@@ -389,6 +389,7 @@ onOwn('tunnel', (e) => {
 });
 if (TEST) onOwn('tunnel-freeze', () => { tunnel?.freeze(); for (const t of viewerTunnels.values()) t.freeze(); });
 if (TEST) onOwn('tunnel-stats', () => { const s = tunnel?.stats; if (s) health.log(`tunnel now: ${s.sent} ${s.bytesSent} ${s.received} ${s.bytesReceived} ${s.dropped}`); });
+if (TEST) Tunnel.far = Number(process.env.LMS_FAR) || 0;
 const viewerTunnels = new Map<number, Tunnel>();
 function endViewerTunnel(wc: number) { const s = viewerTunnels.get(wc)?.stats; if (s) health.log(`viewer tunnel closed: ${s.sent} messages out, ${s.received} in, ${s.dropped} dropped`); viewerTunnels.get(wc)?.close(); viewerTunnels.delete(wc); }
 ipcMain.handle('viewer-tunnel', async (e, to: unknown, token: unknown) => {
