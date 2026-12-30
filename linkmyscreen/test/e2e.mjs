@@ -64,7 +64,8 @@ try {
   await page.screenshot({ path: path.join(shots, 'web-light.png') });
   console.log('ok bar gets smaller and big again, End stays');
   await page.click('#quality'); assert.equal(await t(page, '#quality'), 'Quality: Low data');
-  await until('low data quality', () => page.$eval('#video', (v) => v.videoWidth <= 1280), 10000); console.log('ok quality button (Low data)');
+  const shown = () => page.$eval('#video', (v) => v.getVideoPlaybackQuality().totalVideoFrames);
+  await until('low data: half the pictures, same sharp size', async () => { const x = await shown(); await sleep(2000); const n = (await shown() - x) / 2; return n > 5 && n < 20 && await page.$eval('#video', (v) => v.videoWidth === 1920); }, 12000); console.log('ok quality button (Low data)');
   const newPassword = await until('password', () => t(ui, '#my-password'));
   await page.keyboard.down('Shift'); await sleep(200);
   // Their End, clicked with the mouse, in the small bar.
