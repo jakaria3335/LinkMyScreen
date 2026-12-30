@@ -7,6 +7,17 @@ The public code starts at 0.7.0.
 
 ## [Unreleased]
 
+### Added
+- Two connection lights over the internet: one for your side and one for theirs, so you can see whose internet is slow
+
+### Changed
+- Much smoother scrolling when the window is smaller than the other screen, with less data and sharper text
+- Auto quality may use up to 4 Mbit/s when a lot moves (1 before). A still screen uses as little as before
+- A slow computer sends a smaller picture instead of a stuttering one
+
+### Fixed
+- Left and right clicks were swapped on a Windows PC set to a left-handed mouse
+
 ## [0.7.0] - 2026-12-27
 
 ### Added

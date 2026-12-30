@@ -13,3 +13,5 @@ export * from './shared/trust';
 export * from './main/updater';
 export { Health } from './main/health';
 export * from './main/menu';
+export * from './shared/line';
+export * from './shared/size';

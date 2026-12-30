@@ -33,7 +33,8 @@ The app does not start by itself with Windows yet. After a restart, someone has 
 
 | Button | What it does |
 |---|---|
-| Light | Green is fast, yellow is slowed, red is a serious problem. Hold the mouse over it to see why |
+| You, Them | One light for each side's internet. Green is good, yellow is a bit slow, red is a problem. Hold the mouse over it to see why. Both computers need 0.8.0 or newer |
+| Delay | How long a click takes to show, next to the name. Far away it stays high even when both lights are green: across the world is about 250 ms |
 | Quality | Auto, Low data (weak internet), Sharp |
 | Files | Send files, or save theirs to your Downloads |
 | End | Stops the session |

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sends this computer's screen to the viewer and receives their mouse and keyboard.
 import { doorCandidate } from '../shared/door';
+import { shrink } from '../shared/size';
+import type { Line } from '../shared/line';
 import type { Net, Notice, Quality, SessionInfo, ViewerMessage } from '../shared/protocol';
 declare const lms: { send(name: string, ...a: unknown[]): void; on(name: string, fn: (d: any) => void): void };
 
@@ -18,6 +20,9 @@ let run = 0;
 let netTimer = 0;
 let doorTimer = 0;
 let remote = false;
+let line: Line | undefined; // this computer's own internet, timed by the main process
+let slow = 0; // times in a row this computer needed too long for a picture
+let madeBefore = { n: 0, time: 0 };
 
 // Development only: a picture like an office screen. The test sets window.lmsScene to still, typing or scroll.
 function testPicture(): MediaStream {
@@ -44,13 +49,13 @@ function testPicture(): MediaStream {
 let safe = false;
 function capture(id: string): Promise<MediaStream> {
   if (id === 'test') return Promise.resolve(testPicture());
-  return navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: safe ? 1920 : 2560, maxHeight: safe ? 1200 : 1600, maxFrameRate: safe ? 15 : 30 } } as any });
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: safe ? 1920 : 3840, maxHeight: safe ? 1200 : 2400, maxFrameRate: safe ? 15 : 30 } } as any });
 }
 /** Most data per second, and pictures per second, for each quality. Low data keeps text readable on weak internet. */
 const LIMITS: Record<Quality, { bits: number; fps: number; width: number }> = {
-  auto: { bits: 1e6, fps: 30, width: 1920 },
-  sharp: { bits: 4e6, fps: 30, width: 2560 },
-  fast: { bits: 0.4e6, fps: 15, width: 1280 },
+  auto: { bits: 4e6, fps: 30, width: 2560 },
+  sharp: { bits: 8e6, fps: 30, width: 3840 },
+  fast: { bits: 0.4e6, fps: 15, width: 1920 },
 };
 async function applyQuality() {
   if (!sender?.track) return;
@@ -59,13 +64,10 @@ async function applyQuality() {
   const p = sender.getParameters();
   if (!p.encodings?.length) return;
   const l = LIMITS[quality], s = sender.track.getSettings(), w = s.width ?? 0, h = s.height ?? 0;
-  // Never send a bigger picture than the viewer shows, or than the quality allows.
-  let down = 1;
-  if (w && view.w && view.h) down = Math.max(down, Math.min(w / view.w, h / view.h));
-  if (w > l.width) down = Math.max(down, w / l.width);
+  const down = shrink({ w, h }, view, l.width, slow >= 3);
   p.encodings[0].maxBitrate = l.bits;
   p.encodings[0].maxFramerate = l.fps;
-  p.encodings[0].scaleResolutionDownBy = Math.round(down * 100) / 100;
+  p.encodings[0].scaleResolutionDownBy = down;
   // On weak internet, show fewer pictures per second rather than blurry text.
   p.degradationPreference = 'maintain-resolution';
   await sender.setParameters(p).catch(() => {});
@@ -73,13 +75,16 @@ async function applyQuality() {
 /** What the encoder knows about the way out of this computer, for the viewer's connection light. */
 async function report(peer: RTCPeerConnection, ch: RTCDataChannel) {
   if (ch.readyState !== 'open') return;
-  let up = 0, loss = 0, fps = 0, limit: Net['limit'] = 'none';
+  let made = madeBefore, up = 0, loss = 0, fps = 0, limit: Net['limit'] = 'none';
   (await peer.getStats()).forEach((s) => {
     if (s.type === 'candidate-pair' && s.nominated && s.availableOutgoingBitrate) up = s.availableOutgoingBitrate;
-    if (s.type === 'outbound-rtp' && s.kind === 'video') { fps = s.framesPerSecond ?? 0; const r = s.qualityLimitationReason; limit = r === 'cpu' || r === 'bandwidth' || r === 'none' ? r : 'other'; }
+    if (s.type === 'outbound-rtp' && s.kind === 'video') { fps = s.framesPerSecond ?? 0; made = { n: s.framesEncoded ?? 0, time: s.totalEncodeTime ?? 0 }; const r = s.qualityLimitationReason; limit = r === 'cpu' || r === 'bandwidth' || r === 'none' ? r : 'other'; }
     if (s.type === 'remote-inbound-rtp' && s.kind === 'video') loss = s.fractionLost ?? 0;
   });
-  ch.send(JSON.stringify({ k: 'net', up: Math.round(up), loss, fps: Math.round(fps), limit } satisfies Net));
+  // A slow computer that cannot even make 15 pictures a second gets half the size.
+  const n = made.n - madeBefore.n, each = n > 0 ? (made.time - madeBefore.time) / n : 0; madeBefore = made;
+  if (slow < 3 && n > 5) { slow = each > 0.065 ? slow + 1 : 0; if (slow === 3) { lms.send('log', `pictures take ${Math.round(each * 1000)} ms each, sending half the size`); await applyQuality(); } }
+  ch.send(JSON.stringify({ k: 'net', up: Math.round(up), loss, fps: Math.round(fps), limit, line } satisfies Net));
 }
 /** Newest video formats first: AV1 and VP9 need much less data for screens than VP8. */
 function preferCodecs(t: RTCRtpTransceiver) {
@@ -95,7 +100,7 @@ export function stop() {
   clearInterval(netTimer); netTimer = 0; clearTimeout(doorTimer);
   stream?.getTracks().forEach((t) => t.stop());
   pc?.close();
-  pc = null; stream = null; sender = null; files = null; control = null; waiting = []; quality = 'auto'; view = { w: 0, h: 0 };
+  pc = null; stream = null; sender = null; files = null; control = null; waiting = []; quality = 'auto'; view = { w: 0, h: 0 }; line = undefined; slow = 0; madeBefore = { n: 0, time: 0 };
 }
 async function start(s: Start) {
   stop();
@@ -107,6 +112,7 @@ async function start(s: Start) {
     stream = first;
   } catch (e) { lms.send('log', `no picture: ${e}`); lms.send('end', 'no-picture'); return; }
   const peer = (pc = new RTCPeerConnection({ iceServers: s.ice ?? [] }));
+  if (s.sources[0] === 'test') (window as any).__lmsPc = peer; // measured by test/smooth.mjs
   const ch = (control = peer.createDataChannel('control', { ordered: true }));
   // Mouse moves on their own lane: never resent and never waiting behind a lost message. Only the newest position matters.
   const mouse = peer.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 });
@@ -177,6 +183,7 @@ async function signal(d: any) {
 lms.on('start', (s) => void start(s));
 lms.on('signal', (d) => void signal(d));
 lms.on('stop', stop);
+lms.on('line', (l) => { line = l; });
 lms.on('door', (d) => void pc?.addIceCandidate(doorCandidate(d)).catch((e) => lms.send('log', `door: ${e}`)));
 lms.on('notice', (t: string) => { if (control?.readyState === 'open') control.send(JSON.stringify({ k: 'notice', t } satisfies Notice)); });
 lms.on('files', (m) => { if (files?.readyState === 'open') files.send(m); });

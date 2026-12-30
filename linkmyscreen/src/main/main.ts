@@ -15,6 +15,7 @@ import { Relay } from './relay';
 import { Tunnel } from './tunnel';
 import { Updater } from './updater';
 import { loadWindows } from './wininput';
+import { LineMeter } from '../shared/line';
 import { Limiter } from './limiter';
 import { menuTemplate, type MenuAction } from './menu';
 
@@ -199,7 +200,7 @@ const hub = new Hub({
   start: (control, remote) => void begin(control, remote).catch((e) => { health.log(`could not start sharing: ${e}`); hub.end('no-picture'); }),
   signal: (d) => { const x = blocked(d); if (x) win?.webContents.send('signal', x); },
   ended() {
-    closeTunnel();
+    closeTunnel(); clearInterval(lineTimer);
     clearTimeout(slow); gpuCrashes = 0; health.sessionEnded(); health.log('session ended');
     if (active) powerSaveBlocker.stop(active.blocker);
     active = null; incoming = null; allowFiles = false; sessionIce = [];
@@ -235,10 +236,24 @@ async function begin(control: boolean, remote: boolean) {
     } catch { share = null; }
   }
   showBar();
+  if (remote) watchLine();
   push();
   win?.webContents.send('start', { control, files: !!share, remote, safe: health.safe, os: WIN ? 'win' : 'mac', ice: sessionIce, host: os.hostname().replace(/\.local$/, ''), sources: sources.map((s) => s.id), current: first });
 }
 
+/** Times this computer's own internet during a session: a tiny question to the nearest server every 3 seconds. */
+let lineTimer: NodeJS.Timeout | undefined;
+function watchLine() {
+  clearInterval(lineTimer);
+  const m = new LineMeter(), extra = TEST ? Number(process.env.LMS_SLOW_LINE) || 0 : 0; let first = true;
+  const ask = async () => {
+    const t = performance.now();
+    const ok = await net.fetch(new URL('/logo.svg', RELAY).href, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(2800) }).then((r) => r.ok, () => false);
+    if (first) { first = false; return; } // opening the connection takes longer and says nothing
+    m.add(ok ? performance.now() - t + extra : null); win?.webContents.send('line', m.read());
+  };
+  void ask(); lineTimer = setInterval(() => void ask(), 3000);
+}
 let slow: NodeJS.Timeout | undefined;
 let gpuCrashes = 0, recovering = false;
 const reloads: number[] = [];
@@ -389,6 +404,7 @@ onOwn('tunnel', (e) => {
 });
 if (TEST) onOwn('tunnel-freeze', () => { tunnel?.freeze(); for (const t of viewerTunnels.values()) t.freeze(); });
 if (TEST) onOwn('tunnel-stats', () => { const s = tunnel?.stats; if (s) health.log(`tunnel now: ${s.sent} ${s.bytesSent} ${s.received} ${s.bytesReceived} ${s.dropped}`); });
+if (TEST) Tunnel.far = Number(process.env.LMS_FAR) || 0;
 const viewerTunnels = new Map<number, Tunnel>();
 function endViewerTunnel(wc: number) { const s = viewerTunnels.get(wc)?.stats; if (s) health.log(`viewer tunnel closed: ${s.sent} messages out, ${s.received} in, ${s.dropped} dropped`); viewerTunnels.get(wc)?.close(); viewerTunnels.delete(wc); }
 ipcMain.handle('viewer-tunnel', async (e, to: unknown, token: unknown) => {

@@ -43,12 +43,12 @@ jobs:
       - name: Home screen, menu and About
         if: always()
         run: CLIPBOARD=1 SCREEN=1 SHOTS=shots node test/menu.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with: { name: windows-pictures, path: linkmyscreen/shots, retention-days: 7 }
       - name: Every direct way blocked, so the picture goes through our own server
         if: always()
         run: MEASURE=1 node test/tunnel.mjs
+      - name: Smooth scrolling in a small window, from the other side of the world
+        if: always()
+        run: CHECK=1 FAR=125 VIEW=1103x700 LMS_SLOW_LINE=600 SHOT=shots/lights.png node test/smooth.mjs
       - name: Install a test build, then update it with one click
         if: always()
         run: |
@@ -66,3 +66,6 @@ jobs:
         run: |
           cp -r release/win-unpacked viewer
           CRASH=1 node test/saved-real.mjs "$(cygpath -m "$LOCALAPPDATA")/Programs/LinkMyScreen/LinkMyScreen.exe" ./viewer/LinkMyScreen.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: windows-pictures, path: linkmyscreen/shots, retention-days: 7 }

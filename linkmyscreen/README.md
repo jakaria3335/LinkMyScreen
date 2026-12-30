@@ -26,6 +26,8 @@ Branches, commits and releases: `../CONTRIBUTING.md`.
 - `npm run test:app-connect`: app to app, with saved computers and every End button
 - `node test/bandwidth.mjs`: data used per second (after `npm run build`)
 - `node test/windows-real.mjs`, `node test/update-real.mjs`: real mouse and real update on Windows; run by GitHub
+- `node test/smooth.mjs`: follows the picture from the screen to the viewer; `FAR=125` acts like the other side of the world
+- `node test/encoders.mjs`: how fast this computer makes the picture in each video format
 - `node test/crash.mjs`: crashes the sharing window and checks that it recovers
 - `npm start`: run without installing
 
