@@ -15,8 +15,9 @@ export type Quality = 'auto' | 'sharp' | 'fast';
 export type ViewerMessage = InputEvent | { k: 'screen'; i: number } | { k: 'quality'; q: Quality } | { k: 'view'; w: number; h: number };
 /** Sent by the sharing computer when something on its side needs the viewer's attention. */
 export interface Notice { k: 'notice'; t: string }
+import type { Line } from './line';
 /** Every 2 seconds from the sharing computer: its upload speed estimate, lost data, and what limits the picture. */
-export interface Net { k: 'net'; up: number; loss: number; fps: number; limit: 'none' | 'cpu' | 'bandwidth' | 'other' }
+export interface Net { k: 'net'; up: number; loss: number; fps: number; limit: 'none' | 'cpu' | 'bandwidth' | 'other'; /** This side's own internet. */ line?: Line }
 
 export interface SessionInfo { k: 'info'; host: string; os: 'mac' | 'win'; remote: boolean; control: boolean; files: boolean; screens: number; current: number }
 

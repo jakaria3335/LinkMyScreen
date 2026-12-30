@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jakaria
 // SPDX-License-Identifier: AGPL-3.0-only
+import { LineMeter, cleanLine, lights } from '../shared/line';
 import { connect } from '../shared/client';
 import { doorCandidate } from '../shared/door';
 import { identityFrom, isKey, newIdentity, type Identity } from '../shared/trust';
@@ -110,7 +111,7 @@ async function signal(d: any) {
       if (e.channel.label === 'mouse') { mouseCh = e.channel; return; }
       ch = e.channel;
       ch.onopen = () => { lastView = ''; reportView(); };
-      ch.onmessage = (m) => { const i = JSON.parse(String(m.data)); if (i.k === 'info') showInfo(i); else if (i.k === 'notice' && typeof i.t === 'string') showNotice(i.t); else if (i.k === 'net') net = i; };
+      ch.onmessage = (m) => { const i = JSON.parse(String(m.data)); if (i.k === 'info') showInfo(i); else if (i.k === 'notice' && typeof i.t === 'string') showNotice(i.t); else if (i.k === 'net') net = { ...i, line: cleanLine(i.line) }; };
     };
     await peer.setRemoteDescription(d.sdp);
     for (const c of queued.splice(0)) await peer.addIceCandidate(c);
@@ -153,24 +154,43 @@ export function judge(rtt: number, net: Net | null): { level: 'good' | 'ok' | 'b
   if (net?.limit === 'bandwidth') return { level: 'ok', short: 'Internet limits picture', why: 'The picture is kept small to fit the internet speed.' };
   return { level: 'good', short: 'Fast', why: `Good connection${ms ? `, ${ms} ms delay` : ''}.` };
 }
-function light(rtt: number) {
-  const j = judge(rtt, net), el = $('light');
-  el.className = `netlight ${j.level}`; el.title = j.why; $('light-text').textContent = j.short;
+const paint = (id: string, name: string, l: { level: string; short: string; why: string }) => { const el = $(id); el.className = `netlight ${l.level}`; el.title = l.why; $(`${id}-text`).textContent = name ? `${name}: ${l.short}` : l.short; };
+/** Over the internet each side has its own light. On the same network there is only one connection to judge. */
+function light(rtt: number, relayed: boolean): string {
+  $('light-you').hidden = !info?.remote;
+  if (!info?.remote) { paint('light', '', judge(rtt, net)); return ''; }
+  const l = lights(mine.read(), net, !!net && !net.line && performance.now() - meterFrom > 15_000);
+  paint('light-you', 'You', l.you); paint('light', 'Them', l.them);
+  return `${relayed ? ', through our server' : ''}${l.between ? ` · ${l.between}` : ''}`;
 }
-function meterStop() { clearInterval(meterTimer); meterTimer = 0; meterLast = { bytes: 0, at: 0 }; net = null; $('meter').textContent = ''; $('light').className = 'netlight'; $('light-text').textContent = 'Checking...'; }
+// This side's own internet: a tiny question to the nearest server every 3 seconds.
+let mine = new LineMeter(), lineTimer = 0, meterFrom = 0;
+function watchLine() {
+  let first = true;
+  const ask = async () => {
+    const t = performance.now(), ok = await fetch('/logo.svg', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(2800) }).then((r) => r.ok, () => false);
+    if (first) { first = false; return; }
+    mine.add(ok ? performance.now() - t : null);
+  };
+  void ask(); lineTimer = window.setInterval(() => void ask(), 3000);
+}
+function meterStop() {
+  clearInterval(meterTimer); clearInterval(lineTimer); meterTimer = 0; mine = new LineMeter(); meterLast = { bytes: 0, at: 0 }; net = null; $('meter').textContent = '';
+  for (const id of ['light', 'light-you']) { $(id).className = 'netlight'; $(`${id}-text`).textContent = 'Checking...'; }
+}
 function meterStart() {
   if (meterTimer) return;
+  meterFrom = performance.now(); if (info?.remote) watchLine();
   meterTimer = window.setInterval(async () => {
     if (!pc) return;
-    let bytes = 0, rtt = -1;
-    (await pc.getStats()).forEach((s) => { if (s.type === 'transport') bytes += s.bytesReceived ?? 0; if (s.type === 'candidate-pair' && s.nominated && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime; });
-    const now = performance.now();
+    let bytes = 0, rtt = -1, relayed = false; const all = await pc.getStats();
+    all.forEach((s) => { if (s.type === 'transport') bytes += s.bytesReceived ?? 0; if (s.type === 'candidate-pair' && s.nominated && s.currentRoundTripTime != null) { rtt = s.currentRoundTripTime; relayed = all.get(s.remoteCandidateId)?.priority === 1; } });
+    const more = rtt >= 0 ? light(rtt, relayed) : '', now = performance.now();
     if (meterLast.at) {
       const mbit = ((bytes - meterLast.bytes) * 8) / ((now - meterLast.at) / 1000) / 1e6;
-      $('meter').textContent = `· ${mbit < 0.1 ? mbit.toFixed(2) : mbit.toFixed(1)} Mbit/s${rtt >= 0 ? ` · ${Math.round(rtt * 1000)} ms delay` : ''}`;
+      $('meter').textContent = `· ${mbit < 0.1 ? mbit.toFixed(2) : mbit.toFixed(1)} Mbit/s${rtt >= 0 ? ` · ${Math.round(rtt * 1000)} ms delay${more}` : ''}`;
     }
     meterLast = { bytes, at: now };
-    if (rtt >= 0) light(rtt);
   }, 1000);
 }
 
@@ -180,8 +200,8 @@ function title() {
   $('host').textContent = name; $('host').title = info.host; document.title = `${name} - LinkMyScreen`;
 }
 function showInfo(i: SessionInfo) {
-  clearTimeout(waitTimer); meterStart();
-  info = i;
+  clearTimeout(waitTimer);
+  info = i; meterStart();
   title();
   { const a = savedHosts(); if (a[joining] && a[joining].name !== i.host) { a[joining].name = i.host; setSaved(a); } }
   const hostMac = i.os !== 'win', swap = i.control && isMac !== hostMac;

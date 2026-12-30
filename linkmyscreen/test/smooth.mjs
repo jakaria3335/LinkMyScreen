@@ -24,6 +24,7 @@ try {
   await me.ui.type('#their-id', (await t(them.ui, '#my-id')).replace(/\D/g, '')); await me.ui.type('#their-password', await t(them.ui, '#my-password')); await me.ui.click('#connect-go');
   const v = await until('viewer', async () => (await me.b.pages()).find((p) => p.url().startsWith(RELAY)));
   await until('accept', () => them.ui.$eval('#incoming', (e) => e.checkVisibility())); await them.ui.click('#accept'); await until('picture', () => v.$eval('#video', (e) => e.videoWidth > 0 && e.currentTime > 0.3));
+  if (process.env.VIEW) { const [width, height] = process.env.VIEW.split('x').map(Number); await v.setViewport({ width, height, deviceScaleFactor: 1 }); await sleep(800); }
   await v.evaluate(() => { window.gaps = []; let last = 0; const f = (now) => { if (last) window.gaps.push(now - last); last = now; document.getElementById('video').requestVideoFrameCallback(f); }; document.getElementById('video').requestVideoFrameCallback(f); });
   const host = () => them.ui.evaluate(async () => { const o = {}; (await window.__lmsPc.getStats()).forEach((k) => { if (k.type === 'outbound-rtp' && k.kind === 'video') Object.assign(o, { enc: k.framesEncoded, time: k.totalEncodeTime, qp: k.qpSum, size: `${k.frameWidth}x${k.frameHeight}`, bytes: k.bytesSent, limit: k.qualityLimitationReason, again: k.retransmittedPacketsSent, wait: k.totalPacketSendDelay, pk: k.packetsSent, target: k.targetBitrate }); if (k.type === 'media-source') o.src = k.frames; if (k.type === 'candidate-pair' && k.nominated) { o.up = k.availableOutgoingBitrate; o.rtt = k.currentRoundTripTime; } }); return o; });
   const rows = [];
@@ -32,6 +33,12 @@ try {
     const a = await host(); await sleep(secs * 1000); const z = await host(), g = (await v.evaluate(() => window.gaps)).sort((x, y) => x - y), n = Math.max(1, z.enc - a.enc);
     rows.push({ scene, 'screen/s': Math.round((z.src - a.src) / secs), 'made/s': Math.round((z.enc - a.enc) / secs), 'shown/s': Math.round(g.length / secs), 'worst gap ms': Math.round(g.at(-1) ?? 0), 'make ms': Math.round((z.time - a.time) / n * 1000), 'wait ms': Math.round((z.wait - a.wait) / Math.max(1, z.pk - a.pk) * 1000), kbit: Math.round((z.bytes - a.bytes) * 8 / secs / 1000), 'speed guess': Math.round((z.up ?? 0) / 1000), target: Math.round((z.target ?? 0) / 1000), blur: Math.round((z.qp - a.qp) / n), limit: z.limit, 'delay ms': Math.round(z.rtt * 1000), size: z.size });
   }
+  const lamp = (id) => v.$eval(`#${id}`, (e) => `${e.textContent.trim()} [${e.className.replace('netlight', '').trim()}] ${e.title}`);
+  await until('lights', async () => !/Checking/.test(await lamp('light-you') + await lamp('light')), 15000);
+  console.log(await lamp('light-you')); console.log(await lamp('light')); console.log('meter', await t(v, '#meter'));
+  if (process.env.SHOT) await v.screenshot({ path: process.env.SHOT });
+  const worst = Math.min(...rows.filter((r) => r.scene === 'scroll').map((r) => r['shown/s'])), gap = Math.max(...rows.map((r) => r['worst gap ms']));
+  if (process.env.CHECK) { if (worst < 24 || gap > 400) throw new Error(`not smooth: ${worst} pictures a second, a gap of ${gap} ms`); if (process.env.LMS_SLOW_LINE && (!/^Them: (Slow|Internet)/.test(await lamp('light')) || !/^You: Good/.test(await lamp('light-you')))) throw new Error('the lights point at the wrong side'); console.log('ALL OK'); }
   console.log(`FAR=${process.env.FAR ?? 0} ${LIVE ? 'live server' : ''}`); console.table(rows); await v.click('#end'); await sleep(300); await them.b.disconnect(); await me.b.disconnect();
 } catch (e) { console.error('FAILED', e.message); process.exitCode = 1; }
 finally { for (const p of [...apps, dev]) if (p) { if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } } else p.kill('SIGINT'); } await sleep(500); process.exit(); }
