@@ -1,7 +1,7 @@
 {
   "name": "linkmyscreen",
   "productName": "LinkMyScreen",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "See and control a computer from Chrome",
   "private": true,
   "main": "dist/main.cjs",

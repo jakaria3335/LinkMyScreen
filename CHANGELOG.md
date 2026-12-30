@@ -7,6 +7,8 @@ The public code starts at 0.7.0.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 - Two connection lights over the internet: one for your side and one for theirs, so you can see whose internet is slow
 
